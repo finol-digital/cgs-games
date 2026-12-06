@@ -27,8 +27,10 @@ jobs:
           node-version: 24.x
           cache: npm
       # Stay within existing dependency ranges and never execute package scripts.
-      # Unfixable advisories fail the run for manual attention.
-      - run: npm audit fix --package-lock-only --ignore-scripts
+      # Deliver partial fixes before reporting any remaining audit failure.
+      - id: audit
+        continue-on-error: true
+        run: npm audit fix --package-lock-only --ignore-scripts
       - name: Save proposed security fixes
         id: changes
         run: |
@@ -36,7 +38,7 @@ jobs:
           if [ -s "$RUNNER_TEMP/dependency-security.patch" ]; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           else
-            echo 'No lockfile security updates needed.' >> "$GITHUB_STEP_SUMMARY"
+            echo 'No lockfile changes were produced. See the audit step for its result.' >> "$GITHUB_STEP_SUMMARY"
           fi
       - uses: actions/upload-artifact@v7
         if: steps.changes.outputs.changed == 'true'
@@ -79,3 +81,8 @@ jobs:
         run: |
           gh workflow run node.js.yml --ref automation/dependency-security-maintenance
           gh workflow run firestore-rules.yml --ref automation/dependency-security-maintenance
+      - name: Report unresolved audit failure
+        if: ${{ !cancelled() && steps.audit.outcome == 'failure' }}
+        run: |
+          echo '::error::npm audit fix failed. Review the audit output for remaining advisories or npm errors. Any partial lockfile fixes are available in the dependency-security-patch artifact if upload succeeded.'
+          exit 1
