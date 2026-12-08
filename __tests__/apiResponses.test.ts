@@ -202,6 +202,36 @@ describe('API response contract', () => {
     }
   });
 
+  it('serves deck files that static hosts mislabel as plain text', async () => {
+    jest.mocked(fetchPublicResource).mockResolvedValue(
+      new Response('SVD3-000107090306020BW\n', {
+        headers: { 'Content-Type': 'application/vnd.svd' },
+      }),
+    );
+    const response = await proxyGet(
+      new NextRequest(
+        'https://cgs.games/api/proxy/www.cardgamesimulator.com/games/starvoxel/decks/Starter%20Deck.svd',
+      ),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+    expect(response.headers.get('content-security-policy')).toBe("sandbox; default-src 'none'");
+    expect(await response.text()).toBe('SVD3-000107090306020BW\n');
+  });
+
+  it('refuses the same unsupported type for paths that are not deck files', async () => {
+    jest
+      .mocked(fetchPublicResource)
+      .mockResolvedValue(
+        new Response('data', { headers: { 'Content-Type': 'application/vnd.svd' } }),
+      );
+    const response = await proxyGet(
+      new NextRequest('https://cgs.games/api/proxy/example.com/disk.svd.bin'),
+    );
+    await expectError(response.clone(), 502);
+    expect((await response.json()).code).toBe('UNSUPPORTED_UPSTREAM_TYPE');
+  });
+
   it('rate limits proxy clients with retry guidance and no upstream request', async () => {
     jest
       .mocked(checkRateLimit)

@@ -42,6 +42,18 @@ const DOWNLOAD_TYPES = new Set([
   'application/x-zip-compressed',
 ]);
 
+// CGS deck files are plain text, but static hosts can label a deck extension with an unrelated
+// type: GitHub Pages serves .svd (Starvoxel deck codes) as application/vnd.svd. Such decks are
+// served as plain text, which the nosniff and sandbox headers keep inert.
+const DECK_FILE_EXTENSIONS = ['.dec', '.hsd', '.lor', '.svd', '.txt', '.ydk'];
+const DECK_CONTENT_TYPE = 'text/plain; charset=utf-8';
+
+/** Returns whether the requested path names a CGS deck file. */
+function isDeckFile(url: URL): boolean {
+  const path = url.pathname.toLowerCase();
+  return DECK_FILE_EXTENSIONS.some((extension) => path.endsWith(extension));
+}
+
 /** Returns the bare media type when the proxy may serve it, otherwise null. */
 function proxiedMediaType(contentType: string): string | null {
   const mediaType = contentType.split(';')[0].trim().toLowerCase();
@@ -95,8 +107,12 @@ async function forward(request: Request, method: 'GET' | 'POST') {
         },
       );
     }
-    const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
-    const mediaType = proxiedMediaType(contentType);
+    let contentType = response.headers.get('content-type') ?? 'application/octet-stream';
+    let mediaType = proxiedMediaType(contentType);
+    if (!mediaType && isDeckFile(url)) {
+      contentType = DECK_CONTENT_TYPE;
+      mediaType = 'text/plain';
+    }
     if (!mediaType) {
       await response.body?.cancel();
       return apiError(
@@ -105,7 +121,7 @@ async function forward(request: Request, method: 'GET' | 'POST') {
         checkedHeaders,
         {
           code: 'UNSUPPORTED_UPSTREAM_TYPE',
-          hint: 'The proxy serves only images, JSON, plain text, CSV, and binary downloads such as zip archives.',
+          hint: 'The proxy serves only images, JSON, plain text, CSV, CGS deck files, and binary downloads such as zip archives.',
         },
       );
     }

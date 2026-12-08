@@ -52,7 +52,7 @@ The server SHALL only process files with known safe extensions during extraction
 
 #### Scenario: Known file types are processed
 
-- **WHEN** the zip contains files with extensions `.json`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.txt`, `.dec`, `.hsd`, `.ydk`, `.lor`
+- **WHEN** the zip contains files with extensions `.json`, `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.txt`, `.dec`, `.hsd`, `.ydk`, `.lor`, `.svd`
 - **THEN** the server SHALL upload those files to Firebase Storage
 
 #### Scenario: Unknown file types are skipped

@@ -57,6 +57,10 @@ describe('cgsZipUtils', () => {
       expect(isAllowedFile('deck.ydk')).toBe(true);
     });
 
+    it('should allow .svd files', () => {
+      expect(isAllowedFile('Starter Deck.svd')).toBe(true);
+    });
+
     it('should allow .hsd files', () => {
       expect(isAllowedFile('deck.hsd')).toBe(true);
     });
