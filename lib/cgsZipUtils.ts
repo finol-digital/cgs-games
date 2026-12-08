@@ -87,6 +87,7 @@ export const ALLOWED_EXTENSIONS = new Set([
   '.hsd',
   '.ydk',
   '.lor',
+  '.svd',
 ]);
 
 export const CONTENT_TYPE_MAP: Record<string, string> = {
@@ -101,6 +102,7 @@ export const CONTENT_TYPE_MAP: Record<string, string> = {
   '.hsd': 'text/plain',
   '.ydk': 'text/plain',
   '.lor': 'text/plain',
+  '.svd': 'text/plain',
 };
 
 export function getFileExtension(filename: string): string {
