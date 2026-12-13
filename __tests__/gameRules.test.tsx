@@ -28,6 +28,14 @@ async function renderGame(metadata: Record<string, unknown>) {
 }
 
 describe('game rules link', () => {
+  it('renders the validated external destination for a URL without slashes', async () => {
+    await renderGame({ rulesUrl: 'https:example.com/rules' });
+    expect(screen.getByRole('link', { name: 'Official Rules' })).toHaveAttribute(
+      'href',
+      'https://example.com/rules',
+    );
+  });
+
   it('keeps legacy HTTP links but ignores malformed labels', () => {
     const rulesUrl = 'http://example.com/rules';
     expect(gameRules({ rulesUrl, rulesLabel: {} })).toEqual({ rulesUrl });
