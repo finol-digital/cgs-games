@@ -3711,6 +3711,16 @@
             "type": "string",
             "format": "uri"
           },
+          "rulesUrl": {
+            "type": "string",
+            "format": "uri",
+            "description": "Optional HTTP or HTTPS rules link imported from cgs.json."
+          },
+          "rulesLabel": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Optional cgs.json label for the rules link. Defaults to Official Rules."
+          },
           "copyright": {
             "type": "string",
             "description": "Copyright attribution, when present. Some legacy listings omit this field; do not infer ownership from its absence."
