@@ -308,10 +308,12 @@ describe('game visibility APIs', () => {
       headers: { Authorization: 'Bearer fixture-token', 'Content-Type': 'application/json' },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
+  const rules = { rulesUrl: 'https://example.test/rules#start', rulesLabel: 'Starter guide' };
+
   /** Stages a minimal valid archive and returns the matching JSON upload request body. */
   async function stagedGame(extra: Record<string, unknown> = {}) {
     const zip = new JSZip();
-    zip.file('cgs.json', JSON.stringify({ name: 'My Game' }));
+    zip.file('cgs.json', JSON.stringify({ name: 'My Game', ...rules }));
     stagedBucket(await zip.generateAsync({ type: 'nodebuffer' }));
     return {
       stagedPath: 'staged-uploads/alice-uid/x.cgs.zip',
@@ -325,11 +327,16 @@ describe('game visibility APIs', () => {
     ['public', 'public'],
     ['private', 'private'],
   ])('publishes a URL listing with visibility %s as %s', async (visibility, stored) => {
+    jest
+      .mocked(fetchGameSpecification)
+      .mockResolvedValueOnce(
+        Response.json({ name: 'New Game', ...rules, rulesUrl: ` ${rules.rulesUrl} ` }),
+      );
     const response = await publish(
       request({ autoUpdateUrl: 'https://example.test/cgs.json', visibility }),
     );
     expect(response.status).toBe(200);
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ visibility: stored }));
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ visibility: stored, ...rules }));
   });
 
   it.each([
@@ -338,7 +345,7 @@ describe('game visibility APIs', () => {
   ])('publishes a staged archive with visibility %s as %s', async (visibility, stored) => {
     const response = await upload(request(await stagedGame({ visibility })));
     expect(response.status).toBe(200);
-    expect(add).toHaveBeenCalledWith(expect.objectContaining({ visibility: stored }));
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ visibility: stored, ...rules }));
   });
 
   it('publishes a multipart archive privately', async () => {
