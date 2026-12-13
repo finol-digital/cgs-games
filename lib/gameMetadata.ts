@@ -4,6 +4,23 @@
 export const MAX_GAME_NAME_LENGTH = 200;
 export const MAX_COPYRIGHT_LENGTH = 500;
 export const MAX_URL_LENGTH = 2048;
+export const MAX_RULES_LABEL_LENGTH = 80;
+
+/** Keep legacy HTTP rules links and drop invalid optional labels without rejecting the game. */
+export function gameRules({ rulesUrl, rulesLabel }: Record<string, unknown>) {
+  if (typeof rulesUrl !== 'string' || rulesUrl.length > MAX_URL_LENGTH) return {};
+  let url: URL;
+  try {
+    url = new URL(rulesUrl);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return {};
+  } catch {
+    return {};
+  }
+  if (url.href.length > MAX_URL_LENGTH) return {};
+  const link = { rulesUrl: url.href };
+  const label = typeof rulesLabel === 'string' ? rulesLabel.trim() : '';
+  return label && label.length <= MAX_RULES_LABEL_LENGTH ? { ...link, rulesLabel: label } : link;
+}
 
 /** Accepts only absolute HTTPS URLs of a bounded length. */
 export function isHttpsUrl(value: unknown): value is string {

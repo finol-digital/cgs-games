@@ -7,7 +7,7 @@ import { apiError } from '@/lib/httpResponses';
 import { fetchGameSpecification, UnsafeGameUrlError } from '@/lib/fetchGameSpecification';
 import { ownsRegisteredUsername } from '@/lib/firebase/ownership';
 import { countGamesFor, gameQuotaResponse, MAX_GAMES_PER_USER } from '@/lib/firebase/quota';
-import { isHttpsUrl, MAX_URL_LENGTH, validateGameMetadata } from '@/lib/gameMetadata';
+import { gameRules, isHttpsUrl, MAX_URL_LENGTH, validateGameMetadata } from '@/lib/gameMetadata';
 import { parseGameVisibility } from '@/lib/game';
 
 /** Lists the newest public games and returns a structured error if storage is unavailable. */
@@ -123,6 +123,7 @@ export async function POST(request: Request) {
         cardBackImageUrl: cardGameSpecification.cardBackImageUrl,
       }),
       autoUpdateUrl: autoUpdateUrl,
+      ...gameRules(cardGameSpecification),
       copyright: cardGameSpecification.copyright ? cardGameSpecification.copyright : username,
       uploadedAt: FieldValue.serverTimestamp(),
       visibility,

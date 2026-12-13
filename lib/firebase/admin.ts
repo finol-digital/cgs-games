@@ -43,6 +43,7 @@ export const adminDb = getFirestore();
 export const adminStorage = getStorage();
 
 import Game from '@/lib/game';
+import { gameRules } from '@/lib/gameMetadata';
 
 function gameFromDoc(doc: QueryDocumentSnapshot): Game {
   const data = doc.data();
@@ -53,6 +54,7 @@ function gameFromDoc(doc: QueryDocumentSnapshot): Game {
     name: data.name,
     bannerImageUrl: data.bannerImageUrl,
     autoUpdateUrl: data.autoUpdateUrl,
+    ...gameRules(data),
     copyright: data.copyright,
     uploadedAt: data.uploadedAt.toDate(),
     // Backfilled listings all store visibility; treat any without one as public, as before.

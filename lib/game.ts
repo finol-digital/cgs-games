@@ -18,6 +18,8 @@ export default interface Game {
   name: string;
   bannerImageUrl: string;
   autoUpdateUrl: string;
+  rulesUrl?: string;
+  rulesLabel?: string;
   copyright: string;
   uploadedAt: Date;
   visibility: GameVisibility;

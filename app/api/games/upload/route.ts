@@ -31,7 +31,7 @@ import {
   MAX_USER_STORAGE_BYTES,
   storedBytesFor,
 } from '@/lib/firebase/quota';
-import { isHttpsUrl } from '@/lib/gameMetadata';
+import { gameRules, isHttpsUrl } from '@/lib/gameMetadata';
 import { GameVisibility, parseGameVisibility } from '@/lib/game';
 const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100MB
 const UPLOAD_CONCURRENCY = 4;
@@ -436,6 +436,7 @@ async function processZipUpload({
       name: cgsJson.name,
       bannerImageUrl,
       autoUpdateUrl,
+      ...gameRules(cgsJson),
       copyright: cgsJson.copyright || username,
       uploadedAt: FieldValue.serverTimestamp(),
       visibility,
