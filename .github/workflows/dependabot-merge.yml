@@ -9,7 +9,6 @@ permissions:
   contents: write
   pull-requests: write
   checks: read
-  statuses: read
   actions: write
 
 jobs:
@@ -18,8 +17,12 @@ jobs:
       github.event.workflow_run.event == 'pull_request' &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.head_repository.full_name == github.repository &&
-      startsWith(github.event.workflow_run.head_branch, 'dependabot/') &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/npm_and_yarn/') &&
+      github.event.workflow_run.pull_requests[0].number != null &&
       github.event.workflow_run.pull_requests[0].base.ref == 'main'
+    concurrency:
+      group: dependabot-merge-${{ github.event.workflow_run.pull_requests[0].number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -37,16 +40,29 @@ jobs:
             .state == "open" and .draft == false and .base.ref == "main" and
             .user.login == "dependabot[bot]" and .head.repo.full_name == $repo and
             .head.sha == $sha and .commits == 1
-          ' <<< "$pr" || exit 0
+          ' <<< "$pr" || { echo '::notice::PR is stale or ineligible'; exit 0; }
+
+          files=$(gh api "repos/$GH_REPO/pulls/$PR/files")
+          jq -e --argjson count "$(jq .changed_files <<< "$pr")" '
+            length == $count and length > 0 and length <= 2 and
+            all(.[]; .status == "modified" and (.filename == "package.json" or .filename == "package-lock.json"))
+          ' <<< "$files" || { echo '::notice::Unexpected files; manual review required'; exit 0; }
 
           commit=$(gh api "repos/$GH_REPO/commits/$SHA")
-          jq -e '.author.login == "dependabot[bot]" and .commit.verification.verified' <<< "$commit" || exit 0
+          jq -e '.author.login == "dependabot[bot]" and .commit.verification.verified' <<< "$commit" ||
+            { echo '::notice::Unverified Dependabot commit'; exit 0; }
           jq -r '.commit.message' <<< "$commit" | ruby -ryaml -e '
             metadata = STDIN.read.split(/^---\s*$/, -1).last.split(/^\.\.\.$/).first
             updates = YAML.safe_load(metadata).fetch("updated-dependencies")
             allowed = %w[version-update:semver-minor version-update:semver-patch]
-            if updates.any? && updates.all? { |entry| allowed.include?(entry["update-type"]) }
+            eligible = updates.all? do |entry|
+              type = entry["update-type"]
+              allowed.include?(type) && (type.end_with?("patch") || entry["dependency-version"].to_s.match?(/\A[1-9]\d*\./))
+            end
+            if updates.any? && eligible
               puts "eligible=true"
+            else
+              warn "::notice::Update requires manual version review"
             end
           ' >> "$GITHUB_OUTPUT"
 
@@ -54,10 +70,17 @@ jobs:
         if: steps.policy.outputs.eligible == 'true'
         run: |
           set -euo pipefail
-          gh pr checks "$PR" --watch --fail-fast
-          gh pr checks "$PR" --json name,state | jq -e '
-            [.[] | select(.state == "SUCCESS") | .name] as $passed |
-            (["audit", "build (24.12.0)", "build (24.x)", "username-rules"] - $passed) == []
-          '
+          required='["audit", "build (24.12.0)", "build (24.x)", "username-rules"]'
+          while true; do
+            checks=$(gh api "repos/$GH_REPO/commits/$SHA/check-runs?app_id=15368&per_page=100")
+            pending=$(jq -ce --argjson required "$required" '
+              [.check_runs[] | select(.name as $name | $required | index($name))] as $jobs |
+              if any($jobs[]; .status == "completed" and .conclusion != "success") then error("Required CI did not pass")
+              else $required - [$jobs[] | select(.conclusion == "success") | .name] end
+            ' <<< "$checks")
+            [[ $pending != '[]' ]] || break
+            echo "Waiting for Node.js CI and Firebase rules: $pending"
+            sleep 15
+          done
           gh pr merge "$PR" --merge --match-head-commit "$SHA"
           gh workflow run sync-develop.yml --ref main

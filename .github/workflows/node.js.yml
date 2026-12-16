@@ -41,12 +41,23 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npm run lint
-      # Check dependency updates even when the secret-dependent build is skipped.
       - run: npm run typecheck
       - run: npm run test
       - run: npm run test:backups
+      - name: Build Dependabot changes with disposable Firebase credentials
+        if: github.event.pull_request.user.login == 'dependabot[bot]' || github.actor == 'dependabot[bot]'
+        env:
+          NEXT_PUBLIC_FIREBASE_API_KEY: demo-key
+          NEXT_PUBLIC_FIREBASE_PROJECT_ID: demo-cgs
+          NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: demo-cgs.appspot.com
+          FIREBASE_PROJECT_ID: demo-cgs
+          FIREBASE_CLIENT_EMAIL: ci@demo-cgs.iam.gserviceaccount.com
+        run: |
+          FIREBASE_PRIVATE_KEY=$(openssl genrsa 2048)
+          export FIREBASE_PRIVATE_KEY
+          npm run build
       - run: npm run build
-        if: github.actor != 'dependabot[bot]'
+        if: github.event.pull_request.user.login != 'dependabot[bot]' && github.actor != 'dependabot[bot]'
         env:
           NEXT_PUBLIC_FIREBASE_API_KEY: ${{ secrets.NEXT_PUBLIC_FIREBASE_API_KEY }}
           NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${{ secrets.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN }}
