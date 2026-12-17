@@ -10,7 +10,8 @@ export function sanitizeEvent(event: ErrorEvent): ErrorEvent {
     release: event.release,
     level: event.level,
     exception: {
-      values: event.exception?.values?.map(({ type, stacktrace }) => ({
+      values: event.exception?.values?.map(({ type, stacktrace, mechanism }) => ({
+        mechanism: mechanism && { type: mechanism.type, handled: mechanism.handled },
         type: type && /^\w{1,64}$/.test(type) ? type : 'Error',
         value: 'Application error',
         stacktrace: {

@@ -14,9 +14,13 @@ test('public catalog, creator, launch link and sign-in entry point', async ({ pa
   if (!path || !/^\/[^/]+\/[^/]+$/.test(path)) throw new Error('Invalid game link');
   await card.click();
   await expect(page).toHaveURL(new URL(path, 'https://cgs.games').href);
-  await expect(
-    page.locator('main a[href^="https://cgs.gg/main?url=https%3A"]').last(),
-  ).toBeVisible();
+  const launch = page.locator('main a[href^="https://cgs.gg/main?"]').last();
+  await expect(launch).toBeVisible();
+  const target = new URL(
+    await launch.evaluate((link: HTMLAnchorElement) => link.href),
+  ).searchParams.get('url');
+  if (!target) throw new Error('Missing game URL');
+  expect(new URL(target).protocol).toBe('https:');
   await page.goto(path.slice(0, path.lastIndexOf('/')));
   await expect(card).toBeVisible();
   await page.goto('/upload');

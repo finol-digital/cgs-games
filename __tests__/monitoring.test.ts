@@ -41,12 +41,14 @@ describe('production monitoring', () => {
         values: [
           {
             value: 'secret',
+            mechanism: { type: 'generic', handled: false, data: { token: 'secret' } },
             stacktrace: { frames: [{ filename: 'bundle.js?secret', vars: { token: 'secret' } }] },
           },
         ],
       },
     });
     expect(JSON.stringify(event)).not.toContain('secret');
+    expect(event.exception?.values?.[0].mechanism).toEqual({ type: 'generic', handled: false });
     expect(JSON.stringify(event)).toContain('bundle.js');
   });
 });

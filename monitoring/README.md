@@ -1,6 +1,6 @@
 # Production monitoring
 
-With operator Application Default Credentials, set `MONITOR_EMAIL` to the existing CGS Games operator email and run `node scripts/setup-monitoring.mjs`. This creates missing resources by display name; it does not update existing policies. Review changes in Cloud Monitoring. The monthly budget compares project spending to the previous month; it does not cap spending.
+With operator Application Default Credentials, set `MONITOR_EMAIL` to the existing CGS Games operator email and run `node scripts/setup-monitoring.mjs`. This creates missing resources by display name and corrects the legacy TLS threshold from 1,209,600 to 14 days. Other existing policies are unchanged. Review changes in Cloud Monitoring. The monthly budget compares project spending to the previous month; it does not cap spending.
 
 After deploying `/api/health` to main, run `node scripts/setup-monitoring.mjs --health` with the same environment. This checks the live response before adding the minute-by-minute monitor. For `empty_catalog`, check visibility and publication history before changing data. For `query_failed`, inspect server logs, credentials and Firestore indexes. A nonempty catalog does not rule out partial data loss.
 

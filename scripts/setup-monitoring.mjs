@@ -5,9 +5,9 @@ const token = execFileSync('gcloud', ['auth', 'application-default', 'print-acce
 }).trim();
 const project = 'projects/cgs-games';
 const base = `https://monitoring.googleapis.com/v3/${project}`;
-async function request(url, body) {
+async function request(url, body, method = body ? 'POST' : 'GET') {
   const response = await fetch(url, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: {
       Authorization: `Bearer ${token}`,
       'x-goog-user-project': 'cgs-games',
@@ -44,7 +44,7 @@ if (channel.labels.email_address !== email || channel.enabled === false)
 
 async function alert(title, conditionThreshold) {
   const displayName = `CGS Games: ${title}`;
-  await ensure('alertPolicies', {
+  return ensure('alertPolicies', {
     displayName,
     combiner: 'OR',
     notificationChannels: [channel.name],
@@ -86,13 +86,29 @@ async function uptime(path, content) {
       },
     ],
   });
-  if (path === '/')
-    await alert('TLS expires within 14 days', {
+  if (path === '/') {
+    const policy = await alert('TLS expires within 14 days', {
       filter: `${filter} AND metric.type="monitoring.googleapis.com/uptime_check/time_until_ssl_cert_expires"`,
       comparison: 'COMPARISON_LT',
-      thresholdValue: 14 * 86400,
+      thresholdValue: 14,
       duration: '60s',
     });
+    const threshold = policy.conditions[0]?.conditionThreshold;
+    if (
+      policy.conditions.length === 1 &&
+      threshold?.thresholdValue === 14 * 86400 &&
+      threshold.filter.includes(
+        'monitoring.googleapis.com/uptime_check/time_until_ssl_cert_expires',
+      )
+    ) {
+      threshold.thresholdValue = 14;
+      await request(
+        `https://monitoring.googleapis.com/v3/${policy.name}?updateMask=conditions`,
+        { name: policy.name, conditions: policy.conditions },
+        'PATCH',
+      );
+    }
+  }
 }
 
 await uptime('/', 'CGS Games</h1>');

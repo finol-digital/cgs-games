@@ -12,7 +12,7 @@ const config: Parameters<typeof createJestConfig>[0] = {
   // Node's emulator suite runs through test:rules against an explicitly local demo project.
   testPathIgnorePatterns: [
     '/node_modules/',
-    '<rootDir>/monitoring/',
+    '/monitoring/production\\.spec\\.ts$',
     '\\.emulator\\.mjs$',
     '\\.node\\.mjs$',
   ],
