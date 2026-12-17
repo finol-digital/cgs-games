@@ -56,7 +56,7 @@
     "@types/jest": "^30.0.0",
     "@types/lodash.debounce": "^4.0.9",
     "@types/lodash.snakecase": "^4.1.9",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "deepmerge": "file:packages/jest-config-merge",
     "eslint": "^10.17.0",
@@ -68,7 +68,7 @@
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "postcss": "^8.5.35",
-    "prettier": "^3.10.2",
+    "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.3",
     "ts-node": "^10.9.2",
@@ -86,7 +86,7 @@
     "jest-config": {
       "deepmerge": "$deepmerge"
     },
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "diff": "8.0.3",
     "glob": "^14.0.2",
