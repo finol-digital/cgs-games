@@ -527,6 +527,61 @@
         }
       ]
     },
+    "/api/health": {
+      "parameters": [
+        {
+          "name": "API-Version",
+          "in": "header",
+          "schema": { "type": "string", "enum": ["1"], "default": "1" }
+        }
+      ],
+      "get": {
+        "operationId": "checkCatalogHealth",
+        "description": "Runs the public catalog query with a one-game limit. Responses are not cached.",
+        "summary": "Check the public catalog without returning game data",
+        "responses": {
+          "200": {
+            "description": "Public game found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": { "status": { "type": "string", "enum": ["healthy"] } }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "No public games or Firestore unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status"],
+                  "properties": {
+                    "status": { "type": "string", "enum": ["empty_catalog", "query_failed"] }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "headCatalogHealth",
+        "description": "Returns the catalog health status without a response body.",
+        "responses": {
+          "200": { "description": "Public game found." },
+          "503": { "description": "Catalog unavailable or empty." }
+        }
+      },
+      "options": {
+        "operationId": "catalogHealthOptions",
+        "description": "Lists the supported catalog health methods.",
+        "responses": { "204": { "description": "Supported methods." } }
+      }
+    },
     "/api/browse": {
       "get": {
         "operationId": "browseGames",
