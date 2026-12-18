@@ -10,7 +10,12 @@ const config: Parameters<typeof createJestConfig>[0] = {
   coverageProvider: 'v8',
   testEnvironment: 'jsdom',
   // Node's emulator suite runs through test:rules against an explicitly local demo project.
-  testPathIgnorePatterns: ['/node_modules/', '\\.emulator\\.mjs$', '\\.node\\.mjs$'],
+  testPathIgnorePatterns: [
+    '/node_modules/',
+    '/monitoring/production\\.spec\\.ts$',
+    '\\.emulator\\.mjs$',
+    '\\.node\\.mjs$',
+  ],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
   },
