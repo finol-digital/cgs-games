@@ -6,6 +6,6 @@ After deploying `/api/health` to main, run `node scripts/setup-monitoring.mjs --
 
 For push, register the operator's device in the Google Cloud mobile app and add that notification channel to the alert policies. Test delivery with a temporary failing check, then remove it. Do not break production for a test.
 
-Set `NEXT_PUBLIC_SENTRY_DSN` for Firebase App Hosting at build and runtime and redeploy. Configure issue alerts for new and regressed errors in Sentry. Verify with a controlled staging exception. The integration filters error payloads to stack locations and error metadata; it does not enable session replay or tracing.
+Firebase App Hosting sets the public Sentry DSN at build and runtime. Only the build gets `SENTRY_AUTH_TOKEN` from Secret Manager (`sentrySourceMapsToken`) to upload source maps to `finol-digital/cgs-games`. Never put this token in a public variable. Local builds without the token skip uploads. Error events retain matching bundle names and debug IDs, not request data or raw messages. Replay and tracing are off. Verify with a controlled exception after deployment.
 
 The production smoke workflow runs twice hourly on main. Enable GitHub Actions failure notifications for the scheduled workflow owner. To reproduce locally: `npx playwright install chromium --only-shell`, then `npx playwright test monitoring/production.spec.ts --output=/tmp/cgs-smoke`. It never signs in, publishes, or changes data. Check the failing step before treating a runner or installation failure as an outage.

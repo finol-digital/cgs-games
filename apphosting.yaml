@@ -9,6 +9,12 @@ runConfig:
 
 # Environment variables and secrets.
 env:
+  - variable: NEXT_PUBLIC_SENTRY_DSN
+    value: 'https://0737bd87a91a99641f25c4e59e99f45e@o4512625382391808.ingest.us.sentry.io/4512625395499008'
+    availability: [BUILD, RUNTIME]
+  - variable: SENTRY_AUTH_TOKEN
+    secret: sentrySourceMapsToken
+    availability: [BUILD]
   # Configure environment variables.
   # See https://firebase.google.com/docs/app-hosting/configure#user-defined-environment
   # - variable: MESSAGE

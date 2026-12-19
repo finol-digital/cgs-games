@@ -36,6 +36,12 @@ describe('production monitoring', () => {
       type: undefined,
       user: { id: 'secret' },
       request: { data: 'secret' },
+      debug_meta: {
+        images: [
+          { type: 'sourcemap', code_file: '/secret/bundle.js?secret', debug_id: 'build-id' },
+          { type: 'wasm', code_file: 'secret', debug_id: 'secret' },
+        ],
+      },
       breadcrumbs: [{ message: 'secret' }],
       exception: {
         values: [
@@ -49,6 +55,9 @@ describe('production monitoring', () => {
     });
     expect(JSON.stringify(event)).not.toContain('secret');
     expect(event.exception?.values?.[0].mechanism).toEqual({ type: 'generic', handled: false });
-    expect(JSON.stringify(event)).toContain('bundle.js');
+    expect(event.debug_meta?.images).toEqual([
+      { type: 'sourcemap', code_file: 'bundle.js', debug_id: 'build-id' },
+    ]);
+    expect(event.exception?.values?.[0].stacktrace?.frames?.[0].filename).toBe('bundle.js');
   });
 });
