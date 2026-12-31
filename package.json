@@ -92,7 +92,7 @@
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "diff": "8.0.3",
-    "glob": "^14.0.2",
+    "glob": "^15.0.14",
     "minimatch": "^11.0.1",
     "parse5": "^8.1.1",
     "teeny-request": "^10.1.2",
