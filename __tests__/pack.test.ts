@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import JSZip from 'jszip';
 import { UnsafeGameUrlError } from '@/lib/fetchGameSpecification';
 import { gameAddress } from '@/lib/pack/address';
+import { splitLine } from '@/lib/pack/decks';
 import { loadGame } from '@/lib/pack/load';
 import { GameSource, parseJson, publicUrl } from '@/lib/pack/source';
 import type { FetchResource } from '@/lib/pack/source';
@@ -237,6 +238,42 @@ describe('3DS packs', () => {
     expect(shown).toEqual(['Prueba', 'Rojo', 'Alfa', 'Rojo', 'Rojo']);
   });
 
+  it('keeps a translation that is the same as the original', async () => {
+    const game = await load({
+      ...files,
+      [URL_OF_GAME]: {
+        ...simple,
+        localization: {
+          defaultLocale: 'en',
+          locales: {
+            en: { inline: {} },
+            pt: { inline: { cards: { a: { name: 'Alfa' }, b: { name: 'Bê' } } } },
+            'pt-BR': { inline: { cards: { a: { name: 'Alpha' } } } },
+          },
+        },
+      },
+    });
+    const brazilian = game.languages.find(({ code }) => code === 'pt-BR')!;
+    const names = game.cards.map((card) => [card.id, brazilian.cardName(card)]);
+    expect(Object.fromEntries(names)).toEqual({ a: 'Alpha', b: 'Bê', c: '1 Alpha' });
+  });
+
+  it('writes large games with languages', async () => {
+    const game = await load({
+      [URL_OF_GAME]: {
+        ...simple,
+        deckUrls: [],
+        cardProperties: Array.from({ length: 10 }, (_property, i) => ({ name: `p${i}` })),
+        localization: { defaultLocale: 'en', locales: { en: { inline: {} } } },
+      },
+      [simple.allCardsUrl]: Array.from({ length: 15_000 }, (_card, i) => ({
+        id: `${i}`,
+        name: 'A',
+      })),
+    });
+    expect(read(writePack(game).pack).records('LANG')).toHaveLength(1);
+  });
+
   it('explains what is wrong with a game', async () => {
     await expect(load({})).rejects.toThrow('The server with the game answers with error 404.');
     await expect(load({ [URL_OF_GAME]: '<html>' })).rejects.toThrow('not valid JSON');
@@ -267,6 +304,148 @@ describe('3DS packs', () => {
     const { source } = server({ 'https://example.com/a': large });
     await source.download('a', 'https://example.com/a');
     await expect(source.download('a', 'https://example.com/a')).rejects.toThrow('too large');
+    await source.close();
+  });
+
+  it('counts parallel downloads together while they arrive', async () => {
+    const megabyte = new Uint8Array(1024 * 1024).fill(32);
+    let sent = 0;
+    const fetchResource: FetchResource = async () => {
+      let left = 30;
+      return new Response(
+        new ReadableStream({
+          async pull(controller) {
+            await new Promise((resolve) => setImmediate(resolve));
+            if (left-- === 0) return controller.close();
+            sent++;
+            controller.enqueue(megabyte);
+          },
+        }),
+      );
+    };
+    const source = new GameSource(new AbortController().signal, fetchResource);
+    const downloads = ['a', 'b', 'c', 'd'].map((name) =>
+      source.download(name, `https://example.com/${name}`),
+    );
+    // Each of them fits alone. The first one fails when all have sent what fits together.
+    await expect(Promise.all(downloads)).rejects.toThrow('too large');
+    expect(sent).toBeLessThan(60);
+    await source.close();
+  });
+
+  it('counts parallel archives together', async () => {
+    const zip = new JSZip();
+    zip.file('a.json', ' '.repeat(20 * 1024 * 1024));
+    const archive = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    const { source } = server({ 'https://example.com/a': archive });
+    const unpack = () => source.download('a', 'https://example.com/a', { zipped: true });
+    const results = await Promise.allSettled([unpack(), unpack(), unpack()]);
+    await source.close();
+    expect(results.map(({ status }) => status)).toContain('rejected');
+  });
+
+  it('stops all downloads before it is closed', async () => {
+    let active = 0;
+    let started = 0;
+    const fetchResource: FetchResource = (url, options) => {
+      started++;
+      if (url.endsWith('=2')) return Promise.resolve(new Response('', { status: 404 }));
+      if (url.endsWith('cgs.json'))
+        return Promise.resolve(
+          Response.json({
+            name: 'Pages',
+            allCardsUrl: 'https://example.com/cards',
+            allCardsUrlPageCount: 50,
+          }),
+        );
+      if (url.endsWith('=1')) return Promise.resolve(Response.json([]));
+      active++;
+      return new Promise((_resolve, reject) => {
+        options!.signal!.addEventListener('abort', () =>
+          setTimeout(() => {
+            active--;
+            reject(new Error('aborted'));
+          }, 10),
+        );
+      });
+    };
+    const source = new GameSource(new AbortController().signal, fetchResource);
+    await expect(loadGame(URL_OF_GAME, source)).rejects.toThrow('error 404');
+    expect(active).toBeGreaterThan(0);
+    await source.close();
+    expect(active).toBe(0);
+    expect(started).toBeLessThan(10);
+  });
+
+  it('converts one large game at a time', async () => {
+    const large = new Uint8Array(30 * 1024 * 1024).fill(32);
+    const [first, second] = [0, 1].map(() => server({ 'https://example.com/a': large }).source);
+    await first.download('a', 'https://example.com/a');
+    await expect(second.download('a', 'https://example.com/a')).rejects.toMatchObject({
+      status: 503,
+    });
+    await second.close();
+    await first.close();
+    const third = server({ 'https://example.com/a': large }).source;
+    await expect(third.download('a', 'https://example.com/a')).resolves.toBeDefined();
+    await third.close();
+  });
+
+  it('refuses small files that become huge games', async () => {
+    const names = Array.from({ length: 1000 }, (_name, i) => `n${i}`);
+    const backs = names.map((id) => ({ id, url: `https://example.com/${id}.png` }));
+    const bySets = load({
+      [URL_OF_GAME]: {
+        ...simple,
+        deckUrls: [],
+        cardBackFaceImageUrls: backs,
+        cardSetsInList: true,
+      },
+      [simple.allCardsUrl]: [{ id: 'a', name: 'A', set: names, backs: names }],
+    });
+    await expect(bySets).rejects.toThrow('too large');
+
+    const values = load({
+      [URL_OF_GAME]: { name: 'Lists', allCardsUrl: simple.allCardsUrl },
+      [simple.allCardsUrl]: `[${'[],'.repeat(2_000_000)}[]]`,
+    });
+    await expect(values).rejects.toThrow('too large');
+  });
+
+  it('refuses more image URLs than the app can read', async () => {
+    const game = await load({
+      [URL_OF_GAME]: {
+        ...simple,
+        deckUrls: [],
+        cardImageUrl: `https://example.com/${'x'.repeat(900)}/{cardId}.png`,
+      },
+      [simple.allCardsUrl]: Array.from({ length: 10_000 }, (_card, i) => ({
+        id: `c${i}`,
+        name: 'Card',
+      })),
+    });
+    expect(() => writePack(game)).toThrow('URLs of the images are too long');
+  });
+});
+
+describe('decks', () => {
+  it('splits lines', () => {
+    const split = (line: string) => {
+      const { count, id, name, set, back } = splitLine(line);
+      return [count, id, name, set, back];
+    };
+    expect(split('2x Big Card (S) <red>')).toEqual(['2', undefined, 'Big Card', 'S', 'red']);
+    expect(split('[a1] Card <red> (S)')).toEqual([undefined, 'a1', 'Card', 'S', 'red']);
+    expect(split('Card (A) (B) (C)')).toEqual([undefined, undefined, 'Card (A)', 'B', undefined]);
+    expect(split('Card () x)')).toEqual([undefined, undefined, 'Card () x)', undefined, undefined]);
+  });
+
+  it('reads lines with many spaces quickly', async () => {
+    const start = performance.now();
+    const spaces = ' '.repeat(60_000);
+    const game = await load({ ...files, [simple.deckUrls[0].url]: `a${spaces}!\n2 beta` });
+    expect(game.decks[0].entries).toMatchObject([{ card: { id: 'b' }, count: 2 }]);
+    expect(performance.now() - start).toBeLessThan(2000);
   });
 });
 

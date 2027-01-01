@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { readBoundedText, RequestBodyLimitError } from '@/lib/boundedRequest';
 import { apiError } from '@/lib/httpResponses';
+import { BusyError } from '@/lib/pack/error';
 import { encodeImage } from '@/lib/pack/texture';
 import type { EncodedImage } from '@/lib/pack/texture';
-import { downloadImage, mapLimited, publicUrl } from '@/lib/pack/source';
+import { mapLimited, publicUrl, withImage } from '@/lib/pack/source';
 import { checkRateLimit, getClientIp, rateLimitResponseHeaders } from '@/lib/rateLimit';
 
 export const dynamic = 'force-dynamic';
@@ -18,9 +19,9 @@ async function convert(address: string, signal: AbortSignal): Promise<EncodedIma
   const url = publicUrl(address);
   if (!url) return null;
   try {
-    const file = await downloadImage(url, signal);
-    return file && (await encodeImage(file));
+    return await withImage(url, signal, encodeImage);
   } catch (error) {
+    if (error instanceof BusyError) throw error;
     console.warn(`No image for the 3DS from ${url}:`, error);
     return null;
   }
@@ -54,7 +55,16 @@ export async function POST(request: Request) {
   if (!body.trim() || urls.length > MAX_IMAGES)
     return apiError(`Send 1 to ${MAX_IMAGES} image URLs, one per line.`, 400, headers);
 
-  const images = await mapLimited(urls, PARALLEL, (url) => convert(url, request.signal));
+  const failed = new AbortController();
+  const signal = AbortSignal.any([request.signal, failed.signal]);
+  let images: (EncodedImage | null)[];
+  try {
+    images = await mapLimited(urls, PARALLEL, (url) => convert(url, signal));
+  } catch (error) {
+    failed.abort();
+    if (!(error instanceof BusyError)) throw error;
+    return apiError(error.message, error.status, { ...headers, 'Retry-After': '10' });
+  }
   const sizes = Buffer.alloc(images.length * 8);
   images.forEach((image, index) => {
     sizes.writeUInt32LE(image?.thumbnail.length ?? 0, index * 8);

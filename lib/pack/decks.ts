@@ -7,12 +7,41 @@ export interface DeckEntry {
   count: number;
 }
 
-const LINE =
-  /^(?:(\d+)x?\s+)?(?:\[([^\]]+)\]\s*)?(.*?)(?:\s*\(([^()]+)\))?(?:\s*<([^<>]*)>)?(?:\s*\(([^()]+)\))?$/;
+/** Longer files are not decks. */
+const MAX_LENGTH = 64 * 1024;
+const START = /^(?:(\d+)x?\s+)?(?:\[([^\]]+)\]\s*)?/;
+
+/**
+ * Splits what is in brackets off the end of a text. A regular expression would take very long for some
+ * texts with many spaces.
+ */
+function takeEnd(text: string, open: string, close: string): [string, string | undefined] {
+  const start = text.lastIndexOf(open);
+  if (!text.endsWith(close) || start < 0) return [text, undefined];
+  const inside = text.slice(start + 1, -1);
+  return inside.includes(close) ? [text, undefined] : [text.slice(0, start).trimEnd(), inside];
+}
+
+/** Reads <count> [<id>] <name> (<set>) <<back>> (<set>), of which most can be missing. */
+export function splitLine(line: string) {
+  const [start, count, id] = START.exec(line)!;
+  const rest = line.slice(start.length);
+  const takeSet = (text: string): [string, string | undefined] => {
+    const taken = takeEnd(text, '(', ')');
+    return taken[1] === '' ? [text, undefined] : taken;
+  };
+  const [withBack, last] = takeSet(rest);
+  const [withSet, back] = takeEnd(withBack, '<', '>');
+  const [name, first] = takeSet(withSet);
+  return { count, id, name, set: first ?? last, back };
+}
+
+const keyOf = (name: string, set = '', back = '') => [name, set, back].join('\0');
 
 /** Reads the decks of a game: txt and dec, which list names, and ydk, which lists ids. */
 export class DeckParser {
-  private readonly byName = new Map<string, Card[]>();
+  /** The first card with a name, and with its set, its back, or both. */
+  private readonly byName = new Map<string, Card>();
   private readonly byId = new Map<string, Card>();
   private readonly byAltId = new Map<string, Card>();
 
@@ -21,9 +50,11 @@ export class DeckParser {
   constructor(game: Definition, cards: Card[]) {
     this.game = game;
     for (const card of cards) {
-      const named = this.byName.get(card.name);
-      if (named) named.push(card);
-      else this.byName.set(card.name, [card]);
+      for (const set of new Set(['', card.set]))
+        for (const back of new Set(['', card.back])) {
+          const key = keyOf(card.name, set, back);
+          if (!this.byName.has(key)) this.byName.set(key, card);
+        }
       this.byId.set(card.id, card);
       for (const altId of (card.values.get(game.deckFileAltId) ?? '').split(DELIMITER))
         if (altId && !this.byAltId.has(altId)) this.byAltId.set(altId, card);
@@ -37,6 +68,7 @@ export class DeckParser {
   /** Cards the game does not have are left out. */
   parse(content: string): DeckEntry[] {
     const entries = new Map<Card, number>();
+    if (content.length > MAX_LENGTH) return [];
     for (const raw of content.split('\n')) {
       const line = raw.trim();
       if (!line || /^(#|\/\/|!)/.test(line)) continue;
@@ -53,10 +85,7 @@ export class DeckParser {
   }
 
   private nameLine(line: string): DeckEntry | undefined {
-    const match = LINE.exec(line.replace(/^SB:\s*/, ''));
-    if (!match) return undefined;
-    const [, count, id, name, first, back, last] = match;
-    const set = first ?? last;
+    const { count, id, name, set, back } = splitLine(line.replace(/^SB:\s*/, ''));
     const card = id
       ? (back && this.byId.get(`${id}.${back}`)) || this.byId.get(id)
       : (this.find(name, set, back) ??
@@ -69,7 +98,6 @@ export class DeckParser {
   }
 
   private find(name: string, set?: string, back?: string): Card | undefined {
-    const named = (this.byName.get(name) ?? []).filter((card) => !set || card.set === set);
-    return back ? named.find((card) => card.back === back) : named[0];
+    return this.byName.get(keyOf(name, set, back));
   }
 }

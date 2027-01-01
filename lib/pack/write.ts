@@ -3,7 +3,7 @@
 // of each image, which the app asks /api/3ds/images for and then adds to the pack.
 import { createHash } from 'node:crypto';
 import type { PropertyDefinition } from '@/lib/pack/definition';
-import { ConversionError } from '@/lib/pack/error';
+import { ConversionError, tooLarge } from '@/lib/pack/error';
 import { shownValue } from '@/lib/pack/languages';
 import type { Card, LoadedGame } from '@/lib/pack/load';
 import { publicUrl } from '@/lib/pack/source';
@@ -15,6 +15,10 @@ const HEADER_SIZE = 48;
 const ENTRY_SIZE = 16;
 /** What the app keeps in memory of a pack: everything but images and other languages. */
 const MAX_INDEX_BYTES = 16 * 1024 * 1024;
+/** All of a pack but its images. The app accepts twice as much. */
+const MAX_PACK_BYTES = 32 * 1024 * 1024;
+/** The URLs of all images, which the app reads at once. */
+const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
 /**
  * Images take about 130 KB each. The app can read files of up to 2 GB, and leaves out images after that,
  * so more than this would only waste hours of downloading.
@@ -39,9 +43,10 @@ class Section {
     return this.numbers.length * 4;
   }
 
-  record(...fields: number[]) {
+  record(fields: number[]) {
     for (const field of fields) this.numbers.push(field);
     this.count++;
+    if (this.position > MAX_PACK_BYTES) throw tooLarge();
   }
 
   set(bytes: Buffer, count = 1) {
@@ -78,6 +83,7 @@ class StringTable {
     this.offsets.set(text, offset);
     this.parts.push(bytes);
     this.length += bytes.length;
+    if (this.length > MAX_INDEX_BYTES) throw tooLarge();
     return offset;
   }
 
@@ -87,10 +93,16 @@ class StringTable {
 /** Collects images by URL, so cards that share one have it once. */
 class ImageTable {
   private readonly indexes = new Map<string, number>();
+  private length = 0;
 
   add(url: string | null | undefined): number {
     if (!url) return NONE;
-    const index = this.indexes.get(url) ?? this.indexes.size;
+    const known = this.indexes.get(url);
+    if (known !== undefined) return known;
+    const index = this.indexes.size;
+    this.length += url.length + 1; // URLs are ASCII
+    if (this.length > MAX_SOURCE_BYTES)
+      throw new ConversionError('The URLs of the images are too long for a Nintendo 3DS.');
     this.indexes.set(url, index);
     return index;
   }
@@ -210,11 +222,12 @@ function languageSections(game: LoadedGame, cards: Card[], rows: Card[], strings
       );
 
     const text = own.build();
-    languages.record(strings.add(to.code), indexes.position, labels, textStart, text.length);
-    indexes.record(...list);
+    languages.record([strings.add(to.code), indexes.position, labels, textStart, text.length]);
+    indexes.record(list);
     const padded = Buffer.concat([text, Buffer.alloc(-text.length & 3)]);
     texts.push(padded);
     textStart += padded.length;
+    if (textStart > MAX_PACK_BYTES) throw tooLarge();
   }
   const text = new Section('LSTR');
   text.set(Buffer.concat(texts), game.languages.length);
@@ -233,13 +246,13 @@ export function writePack(game: LoadedGame): { pack: Buffer; images: string[] } 
   const setIndexes = new Map<string, number>();
   for (const [code, name] of game.sets) {
     setIndexes.set(code, sets.count);
-    sets.record(strings.add(code), strings.add(name));
+    sets.record([strings.add(code), strings.add(name)]);
   }
   const backs = new Section('BACK');
   const backIndexes = new Map<string, number>();
   for (const [id, url] of game.backs) {
     backIndexes.set(id, backs.count);
-    backs.record(strings.add(id), images.add(url));
+    backs.record([strings.add(id), images.add(url)]);
   }
 
   const cards = new Section('CARD');
@@ -264,14 +277,14 @@ export function writePack(game: LoadedGame): { pack: Buffer; images: string[] } 
       row = rows.size;
       rows.set(card.values, row);
       rowCards.push(card);
-      shown.record(...game.properties.map((_, i) => strings.add(shownValue(game, card, i))));
-      raw.record(...game.properties.map(({ path }) => strings.add(card.values.get(path) ?? '')));
+      shown.record(game.properties.map((_, i) => strings.add(shownValue(game, card, i))));
+      raw.record(game.properties.map(({ path }) => strings.add(card.values.get(path) ?? '')));
     }
     cardIndexes.set(card, cards.count);
     const back = card.back ? backIndexes.get(card.back)! : NONE;
     const set = setIndexes.get(card.set)!;
     const image = images.add(card.image);
-    cards.record(
+    cards.record([
       strings.add(card.id),
       strings.add(card.name),
       set,
@@ -279,14 +292,14 @@ export function writePack(game: LoadedGame): { pack: Buffer; images: string[] } 
       image,
       row,
       positions.get(card.values)!,
-    );
+    ]);
   }
 
   const decks = new Section('DECK');
   const deckCards = new Section('DCRD');
   for (const deck of game.decks) {
-    decks.record(strings.add(deck.name), deckCards.count, deck.entries.length);
-    for (const { card, count } of deck.entries) deckCards.record(cardIndexes.get(card)!, count);
+    decks.record([strings.add(deck.name), deckCards.count, deck.entries.length]);
+    for (const { card, count } of deck.entries) deckCards.record([cardIndexes.get(card)!, count]);
   }
 
   const translated = languageSections(
@@ -333,7 +346,7 @@ function assemble(sections: Section[], budget: number, resident: number): Buffer
     data: section.build(),
   }));
   const inMemory = built.slice(0, resident).reduce((sum, { data }) => sum + data.length, 0);
-  if (inMemory > budget) throw new ConversionError('The game is too large for a Nintendo 3DS.');
+  if (inMemory > budget) throw tooLarge();
   const all = [
     ...built,
     { tag: 'THMB', count: 1, data: Buffer.alloc(0) },
@@ -345,6 +358,7 @@ function assemble(sections: Section[], budget: number, resident: number): Buffer
     size = align(size + data.length);
     return offset;
   });
+  if (size > MAX_PACK_BYTES) throw tooLarge();
   const file = Buffer.alloc(size);
   file.write('CGSP', 0, 'latin1');
   file.writeUInt16LE(VERSION, 4);

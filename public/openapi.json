@@ -3587,7 +3587,7 @@
       "post": {
         "operationId": "convertImagesFor3ds",
         "summary": "Convert card images to Nintendo 3DS textures",
-        "description": "Downloads up to 8 images and returns a thumbnail (at most 64x128) and a zoom texture (at most 256x512) of each in .t3x format, as used in .cgspack files. Limited to 300 requests per minute per client IP per running instance.",
+        "description": "Downloads up to 8 images and returns a thumbnail (at most 64x128, or 128x64 if it is wide) and a zoom texture (at most 256x512, or 512x256) of each in .t3x format, as used in .cgspack files. Limited to 300 requests per minute per client IP per running instance.",
         "security": [],
         "requestBody": {
           "required": true,
@@ -3794,6 +3794,67 @@
           },
           "429": {
             "description": "Structured error. See code, message, and hint for recovery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";q=300;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";r=299;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Too many images are in memory. Wait for the Retry-After interval.",
             "content": {
               "application/json": {
                 "schema": {

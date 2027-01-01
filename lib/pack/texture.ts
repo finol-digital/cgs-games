@@ -18,9 +18,50 @@ export interface EncodedImage {
 const FORMAT_RGBA8 = 0;
 const FORMAT_RGB565 = 3;
 const MAX_PIXELS = 50_000_000;
+/** The same for files that have to be unpacked as a whole. The others are read line by line. */
+const MAX_WHOLE_PIXELS = 20_000_000;
+/** Images with more than this are converted alone. */
+const LARGE_PIXELS = 4_000_000;
 // Images fit a box given by its short and long side.
 const THUMBNAIL = { short: 64, long: 128 };
 const ZOOM = { short: 256, long: 512 };
+
+/** Lets only some tasks run at a time, of all requests. The others wait for their turn. */
+class Turns {
+  private readonly total: number;
+  private free: number;
+  private readonly waiting: { needed: number; start: () => void }[] = [];
+
+  constructor(total: number) {
+    this.total = total;
+    this.free = total;
+  }
+
+  /** A task that runs alone waits for the others to end. */
+  async run<T>(task: () => Promise<T>, alone: boolean): Promise<T> {
+    const needed = alone ? this.total : 1;
+    await new Promise<void>((start) => {
+      this.waiting.push({ needed, start });
+      this.next();
+    });
+    try {
+      return await task();
+    } finally {
+      this.free += needed;
+      this.next();
+    }
+  }
+
+  private next() {
+    while (this.waiting.length > 0 && this.waiting[0].needed <= this.free) {
+      const { needed, start } = this.waiting.shift()!;
+      this.free -= needed;
+      start();
+    }
+  }
+}
+
+const turns = new Turns(2);
 
 async function fit(image: Sharp, wide: boolean, box: { short: number; long: number }) {
   const { data, info } = await image
@@ -41,11 +82,18 @@ async function fit(image: Sharp, wide: boolean, box: { short: number; long: numb
 /** Converts an image file to both sizes that a pack has of each image. Throws if it is none. */
 export async function encodeImage(file: Buffer): Promise<EncodedImage> {
   const image = sharp(file, { limitInputPixels: MAX_PIXELS });
-  const { width, height } = await image.metadata();
+  const { width, height, format, isProgressive } = await image.metadata();
+  const whole = isProgressive || (format !== 'jpeg' && format !== 'png');
+  if (whole && width * height > MAX_WHOLE_PIXELS) throw new Error('The image is too large.');
   const wide = width > height;
-  const zoom = await fit(image, wide, ZOOM);
-  const thumbnail = await fit(image, wide, THUMBNAIL);
-  return { thumbnail: encodeTexture(thumbnail), zoom: encodeTexture(zoom) };
+  return turns.run(
+    async () => {
+      const zoom = await fit(image, wide, ZOOM);
+      const thumbnail = await fit(image, wide, THUMBNAIL);
+      return { thumbnail: encodeTexture(thumbnail), zoom: encodeTexture(zoom) };
+    },
+    width * height > LARGE_PIXELS,
+  );
 }
 
 function textureSize(size: number): number {

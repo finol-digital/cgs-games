@@ -109,6 +109,18 @@ describe('textures', () => {
   });
 });
 
+describe('large images', () => {
+  const large = (progressive: boolean) =>
+    sharp({ create: { width: 7000, height: 4000, channels: 3, background: 'red' } })
+      .jpeg({ progressive })
+      .toBuffer();
+
+  it('converts play mats, but not if they take too much memory', async () => {
+    await expect(encodeImage(await large(false))).resolves.toBeDefined();
+    await expect(encodeImage(await large(true))).rejects.toThrow('too large');
+  });
+});
+
 describe('/api/3ds', () => {
   beforeEach(() => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -133,6 +145,40 @@ describe('/api/3ds', () => {
     expect(data.subarray(24, 24 + sizes[4]).equals(expected.thumbnail)).toBe(true);
     expect(data.subarray(zoomAt, zoomAt + sizes[5]).equals(expected.zoom)).toBe(true);
     expect(data).toHaveLength(zoomAt + Math.ceil(sizes[5] / 4) * 4);
+  });
+
+  it('asks to wait while other images take all the memory', async () => {
+    const release: (() => void)[] = [];
+    const file = new Uint8Array(20 * 1024 * 1024);
+    // These never end, and keep what they have sent.
+    fetchMock.mockImplementation(
+      async () =>
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(file);
+              release.push(() => controller.close());
+            },
+            cancel() {
+              release.pop(); // the last one is that of the second request
+            },
+          }),
+        ),
+    );
+    const first = post('https://example.com/a.png\n'.repeat(3));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const second = await post('https://example.com/b.png');
+    expect(second.status).toBe(503);
+    expect(second.headers.get('retry-after')).toBe('10');
+    release.forEach((close) => close());
+    expect((await first).status).toBe(200);
+
+    const picked = await picture(50, 70);
+    fetchMock.mockImplementation(async () => new Response(new Uint8Array(picked)));
+    const third = Buffer.from(
+      await (await post('https://example.com/c.png\n'.repeat(8))).arrayBuffer(),
+    );
+    expect(third.readUInt32LE(0)).toBeGreaterThan(0);
   });
 
   it('refuses too many images', async () => {

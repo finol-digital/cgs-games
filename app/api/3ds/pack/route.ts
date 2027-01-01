@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { apiError } from '@/lib/httpResponses';
 import { gameAddress } from '@/lib/pack/address';
-import { ConversionError } from '@/lib/pack/error';
+import { BusyError, ConversionError } from '@/lib/pack/error';
 import { loadGame } from '@/lib/pack/load';
 import { GameSource } from '@/lib/pack/source';
 import { writePack } from '@/lib/pack/write';
@@ -14,6 +14,7 @@ const RATE_LIMIT = { maxRequests: 20, windowMs: 60 * 1000 };
 const DEADLINE_MS = 240 * 1000;
 /** Large games take hundreds of megabytes while they are converted. */
 const MAX_RUNNING = 2;
+const RETRY = { 'Retry-After': '30' };
 let running = 0;
 
 /** Converts the game at the URL of a cgs.json to a pack for the 3DS app, still without its images. */
@@ -27,17 +28,16 @@ export async function GET(request: Request) {
   const entered = new URL(request.url).searchParams.get('url');
   if (!entered?.trim()) return apiError('Missing url', 400, headers);
   if (running >= MAX_RUNNING)
-    return apiError('CGS Games is busy. Try again in a minute.', 503, {
-      ...headers,
-      'Retry-After': '30',
-    });
+    return apiError(new BusyError().message, 503, { ...headers, ...RETRY });
 
   running++;
-  const signal = AbortSignal.any([request.signal, AbortSignal.timeout(DEADLINE_MS)]);
+  const source = new GameSource(
+    AbortSignal.any([request.signal, AbortSignal.timeout(DEADLINE_MS)]),
+  );
   try {
     const url = await gameAddress(entered);
-    const { pack } = writePack(await loadGame(url, new GameSource(signal)));
-    return new NextResponse(new Uint8Array(pack), {
+    const { pack } = writePack(await loadGame(url, source));
+    return new NextResponse(pack as Uint8Array<ArrayBuffer>, {
       headers: {
         ...headers,
         'Content-Type': 'application/octet-stream',
@@ -46,10 +46,15 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    if (error instanceof ConversionError) return apiError(error.message, error.status, headers);
+    if (error instanceof ConversionError)
+      return apiError(error.message, error.status, {
+        ...headers,
+        ...(error instanceof BusyError ? RETRY : {}),
+      });
     console.error('Failed to convert a game for the 3DS:', error);
     return apiError('The game cannot be converted.', 500, headers);
   } finally {
+    await source.close();
     running--;
   }
 }

@@ -125,12 +125,14 @@ one request, so this takes two steps:
 2. `POST /api/3ds/images` converts up to 8 of them per request. The app appends
    the textures to the pack, and can continue after an interruption.
 
-The same files always give the same pack, which the app needs for that. Messages
+The same files always give the same pack, which the app needs for that. A deck or
+language that fails to download is left out, so the pack can differ next time.
+The app then starts over. Messages
 of a `ConversionError` are shown on the console. If the format changes, older
 versions of the app must still be able to read new packs.
 
 ```bash
-curl -o game.cgspack "http://localhost:3000/api/3ds/pack?url=www.cardgamesimulator.com/games/Standard/cgs.json"
+curl --fail -o game.cgspack "http://localhost:3000/api/3ds/pack?url=www.cardgamesimulator.com/games/Standard/cgs.json"
 ```
 
 ## Proxy document origins

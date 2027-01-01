@@ -2,6 +2,7 @@
 // path: stats.attack, or faces[].text for lists, whose values are joined.
 import { isObject, parseInteger } from '@/lib/pack/definition';
 import type { Definition, EnumDefinition, PropertyDefinition } from '@/lib/pack/definition';
+import { tooLarge } from '@/lib/pack/error';
 
 /** Separates several values of one property. */
 export const DELIMITER = ' | ';
@@ -12,6 +13,11 @@ export interface FlatProperty {
 }
 
 export type Values = Map<string, string>;
+
+/** How many more properties can be read, for all cards of a game. */
+export interface Allowance {
+  remaining: number;
+}
 
 /** A plain value as text, or empty if there is none. */
 export function text(value: unknown): string {
@@ -99,7 +105,9 @@ function read(
   path: string,
   back: boolean,
   values: Values,
+  allowance: Allowance,
 ) {
+  if (--allowance.remaining < 0) throw tooLarge();
   const name = (back && property.backName) || property.frontName || property.name;
   if (!holdsProperties(property)) {
     values.set(path, readPlain(game, owner, name, property));
@@ -108,13 +116,14 @@ function read(
   const pathOf = (inner: PropertyDefinition) => `${path}.${inner.name}`;
   if (property.type === 'object') {
     for (const inner of property.properties)
-      read(game, child(owner, name), inner, pathOf(inner), back, values);
+      read(game, child(owner, name), inner, pathOf(inner), back, values, allowance);
     return;
   }
   const list = child(owner, name.replace('[]', ''));
   const items = (Array.isArray(list) ? list : []).map((item) => {
     const found: Values = new Map();
-    for (const inner of property.properties) read(game, item, inner, pathOf(inner), back, found);
+    for (const inner of property.properties)
+      read(game, item, inner, pathOf(inner), back, found, allowance);
     return found;
   });
   for (const key of new Set(items.flatMap((item) => [...item.keys()])))
@@ -122,10 +131,15 @@ function read(
 }
 
 /** Reads the values of a card, or those of its back face, by the path of each property. */
-export function readProperties(game: Definition, card: unknown, back = false): Values {
+export function readProperties(
+  game: Definition,
+  card: unknown,
+  allowance: Allowance,
+  back = false,
+): Values {
   const values: Values = new Map();
   for (const property of game.cardProperties)
-    read(game, card, property, property.name, back, values);
+    read(game, card, property, property.name, back, values, allowance);
   return values;
 }
 

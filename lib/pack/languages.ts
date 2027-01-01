@@ -20,6 +20,13 @@ function fallbacks(code: string, defaultCode: string): string[] {
   return [...new Set(codes)];
 }
 
+function lookUp(catalog: unknown, path: string[]): string | undefined {
+  let value = catalog;
+  for (const step of path)
+    value = isObject(value) && Object.hasOwn(value, step) ? value[step] : undefined;
+  return typeof value === 'string' ? value : undefined;
+}
+
 /** What to show in one language. Where it lacks something, that is in its fallback, or as it was. */
 export class Language {
   readonly code: string;
@@ -34,11 +41,8 @@ export class Language {
 
   private find(original: string, ...path: string[]): string {
     for (const catalog of this.catalogs) {
-      const found = path.reduce<unknown>(
-        (value, step) => (isObject(value) && Object.hasOwn(value, step) ? value[step] : undefined),
-        catalog,
-      );
-      if (typeof found === 'string') return found;
+      const found = lookUp(catalog, path);
+      if (found !== undefined) return found;
     }
     return original;
   }
@@ -66,10 +70,9 @@ export class Language {
 
   cardName(card: Card): string {
     for (const catalog of this.catalogs) {
-      const one = new Language(this.code, this.game, [catalog]);
-      const shared = one.find(card.name, 'cardNames', card.name);
-      const name = one.find(shared, 'cards', card.id, 'name');
-      if (name !== card.name) return name;
+      const name =
+        lookUp(catalog, ['cards', card.id, 'name']) ?? lookUp(catalog, ['cardNames', card.name]);
+      if (name !== undefined) return name;
     }
     return card.name;
   }

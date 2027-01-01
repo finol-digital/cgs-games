@@ -3,7 +3,7 @@ import type { Definition, DeckLink } from '@/lib/pack/definition';
 import { isObject, markNumericKeys, readDefinition } from '@/lib/pack/definition';
 import { DeckParser } from '@/lib/pack/decks';
 import type { DeckEntry } from '@/lib/pack/decks';
-import { ConversionError } from '@/lib/pack/error';
+import { ConversionError, tooLarge } from '@/lib/pack/error';
 import { loadLanguages } from '@/lib/pack/languages';
 import type { Language } from '@/lib/pack/languages';
 import {
@@ -22,6 +22,12 @@ const MAX_PAGES = 400;
 const MAX_SET_FILES = 400;
 const MAX_DECKS = 200;
 const PARALLEL = 6;
+// Small files can list cards with many sets and backs, each of which is a card of its own. These are well
+// above what fits in a pack.
+const MAX_CARDS = 100_000;
+const MAX_CELLS = 2_000_000;
+const MAX_CHARACTERS = 64 * 1024 * 1024;
+const MAX_READS = 3_000_000;
 
 export interface Card {
   id: string;
@@ -76,6 +82,10 @@ class Loader {
   /** Ids of cards with a name that another card had before. */
   private readonly reprints = new Set<string>();
   private readonly backs = new Map<string, string | null>();
+
+  private rows = 0;
+  private characters = 0;
+  private readonly reads = { remaining: MAX_READS };
 
   private readonly source: GameSource;
   private readonly game: Definition;
@@ -246,7 +256,7 @@ class Loader {
       const perPage = Math.max(1, game.allCardsUrlPageCountDivisor);
       if (total >= 1) count = Math.ceil(total / perPage);
     }
-    if (count > MAX_PAGES) throw new ConversionError('The game is too large for a Nintendo 3DS.');
+    if (count > MAX_PAGES) throw tooLarge();
     const rest = Array.from({ length: count - 1 }, (_, index) => first + 1 + index);
     const pages = await mapLimited(rest, PARALLEL, load);
     return [start, ...pages].map((page) => page.data);
@@ -291,13 +301,29 @@ class Loader {
     return publicUrl(own || this.fillTemplate(card, face, back));
   }
 
+  /** Keeps a card, unless that makes the game too large. */
+  private keep(card: Card) {
+    this.cards.set(card.id, card);
+    this.characters += card.id.length + card.name.length + (card.image?.length ?? 0);
+    if (this.cards.size > MAX_CARDS || this.characters > MAX_CHARACTERS) throw tooLarge();
+  }
+
+  /** Counts the properties of a card, which its copies share. */
+  private countRow(values: Values) {
+    this.rows++;
+    for (const value of values.values()) this.characters += value.length;
+    if (this.rows * this.properties.length > MAX_CELLS || this.characters > MAX_CHARACTERS)
+      throw tooLarge();
+  }
+
   private addCard(card: unknown, fallbackSet = this.game.setCodeDefault) {
     const { game } = this;
     let id = text(resolve(card, game.cardIdIdentifier));
     if (game.cardIdStop) id = id.split(game.cardIdStop[0])[0];
     if (!id) return;
     const name = text(resolve(card, game.cardNameIdentifier));
-    const values = readProperties(game, card);
+    const values = readProperties(game, card, this.reads);
+    this.countRow(values);
     const own = resolve(card, `properties.${game.cardPrimaryProperty}.value`);
     if (values.has(game.cardPrimaryProperty) && typeof own === 'string')
       values.set(game.cardPrimaryProperty, text(own)); // set in the app
@@ -305,7 +331,8 @@ class Loader {
     const backName = game.cardNameBackIdentifier
       ? text(resolve(card, game.cardNameBackIdentifier))
       : '';
-    const backValues = backName ? readProperties(game, card, true) : undefined;
+    const backValues = backName ? readProperties(game, card, this.reads, true) : undefined;
+    if (backValues) this.countRow(backValues);
     const listed = resolve(card, 'backs');
     const backs = Array.isArray(listed)
       ? listed.map((back) => (typeof back === 'string' ? back : ''))
@@ -325,9 +352,9 @@ class Loader {
 
       const image = this.imageOf(card, { id, name, set, values }, false);
       const front: Card = { id: cardId, name, set, back: known(backs[0] ?? ''), image, values };
-      this.cards.set(cardId, front);
+      this.keep(front);
       for (const back of new Set(backs.slice(1).filter(known)))
-        this.cards.set(`${cardId}.${back}`, { ...front, id: `${cardId}.${back}`, back });
+        this.keep({ ...front, id: `${cardId}.${back}`, back });
       if (!backValues) continue;
 
       // The other face of a card is its back, and a card of its own to find.
@@ -337,7 +364,7 @@ class Loader {
       this.backs.set(otherId, other);
       this.backs.set(cardId, image);
       front.back = otherId;
-      this.cards.set(otherId, { ...face, id: otherId, back: cardId, image: other });
+      this.keep({ ...face, id: otherId, back: cardId, image: other });
     }
   }
 
