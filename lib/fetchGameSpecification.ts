@@ -16,6 +16,8 @@ interface PublicResourceOptions {
   body?: string;
   maxBytes?: number;
   accept?: string;
+  /** Extra request headers, such as an API key. Never forwarded to another host by a redirect. */
+  headers?: Record<string, string>;
   stream?: boolean;
   signal?: AbortSignal;
 }
@@ -84,6 +86,7 @@ async function fetchHop(
         signal,
         method,
         headers: {
+          ...options.headers,
           Host: url.host,
           // Some image hosts reject otherwise valid requests without a User-Agent.
           'User-Agent': 'CGS-Games/1.0 (+https://cgs.games)',
@@ -192,7 +195,9 @@ export async function fetchPublicResource(
     }
     const location = response.headers.get('location');
     if (!location) throw new Error('Upstream redirect has no destination.');
-    url = new URL(location, url);
+    const next = new URL(location, url);
+    if (next.host !== url.host) options = { ...options, headers: undefined };
+    url = next;
     if (options.method === 'POST' && [301, 302, 303].includes(response.status)) {
       options = { ...options, method: 'GET', body: undefined };
     }

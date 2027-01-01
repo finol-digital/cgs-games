@@ -8,6 +8,7 @@ const errors: Record<number, [string, string]> = {
   405: ['METHOD_NOT_ALLOWED', 'Use a method listed in the Allow header and /openapi.json.'],
   409: ['CONFLICT', 'Choose another game name or remove your existing game first.'],
   413: ['PAYLOAD_TOO_LARGE', 'Upload a .cgs.zip file no larger than 100 MiB.'],
+  422: ['UNPROCESSABLE_GAME', 'Correct the files of the game and try again.'],
   429: ['RATE_LIMITED', 'Wait for the Retry-After interval before trying again.'],
   500: ['INTERNAL_ERROR', 'Try again later. Contact the site operator if the problem persists.'],
   502: ['UPSTREAM_ERROR', 'Check the upstream resource or try again later.'],

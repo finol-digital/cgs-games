@@ -98,6 +98,14 @@ export default function DevelopersPage() {
           <code>/_next/image</code>. Prefer the typed catalog endpoints for function calls.
         </li>
         <li>
+          <code>GET /api/3ds/pack?url=&#123;autoUpdateUrl&#125;</code>: convert a game to a{' '}
+          <code>.cgspack</code> for{' '}
+          <a href="https://github.com/finol-digital/cgs-3ds">CGS for Nintendo 3DS</a>. The URL can
+          be that of any public cgs.json, listed here or not, or the page of a game on this site.
+          The pack lists its images by URL; <code>POST /api/3ds/images</code> converts up to 8 of
+          them per request to textures for it. Nothing is stored.
+        </li>
+        <li>
           <code>GET /api/sandbox/games</code>: deterministic example catalog, with no database
           access.
         </li>
