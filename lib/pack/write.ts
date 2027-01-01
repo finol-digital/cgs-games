@@ -15,8 +15,11 @@ const HEADER_SIZE = 48;
 const ENTRY_SIZE = 16;
 /** What the app keeps in memory of a pack: everything but images and other languages. */
 const MAX_INDEX_BYTES = 16 * 1024 * 1024;
-/** Images take about 100 to 200 KB each, and the app can read files of up to 2 GB. */
-const MAX_IMAGES = 10_000;
+/**
+ * Images take about 130 KB each. The app can read files of up to 2 GB, and leaves out images after that,
+ * so more than this would only waste hours of downloading.
+ */
+const MAX_IMAGES = 20_000;
 
 const align = (value: number) => Math.ceil(value / ALIGNMENT) * ALIGNMENT;
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
