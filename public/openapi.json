@@ -532,7 +532,11 @@
         {
           "name": "API-Version",
           "in": "header",
-          "schema": { "type": "string", "enum": ["1"], "default": "1" }
+          "schema": {
+            "type": "string",
+            "enum": ["1"],
+            "default": "1"
+          }
         }
       ],
       "get": {
@@ -547,7 +551,12 @@
                 "schema": {
                   "type": "object",
                   "required": ["status"],
-                  "properties": { "status": { "type": "string", "enum": ["healthy"] } }
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": ["healthy"]
+                    }
+                  }
                 }
               }
             }
@@ -560,7 +569,10 @@
                   "type": "object",
                   "required": ["status"],
                   "properties": {
-                    "status": { "type": "string", "enum": ["empty_catalog", "query_failed"] }
+                    "status": {
+                      "type": "string",
+                      "enum": ["empty_catalog", "query_failed"]
+                    }
                   }
                 }
               }
@@ -572,14 +584,22 @@
         "operationId": "headCatalogHealth",
         "description": "Returns the catalog health status without a response body.",
         "responses": {
-          "200": { "description": "Public game found." },
-          "503": { "description": "Catalog unavailable or empty." }
+          "200": {
+            "description": "Public game found."
+          },
+          "503": {
+            "description": "Catalog unavailable or empty."
+          }
         }
       },
       "options": {
         "operationId": "catalogHealthOptions",
         "description": "Lists the supported catalog health methods.",
-        "responses": { "204": { "description": "Supported methods." } }
+        "responses": {
+          "204": {
+            "description": "Supported methods."
+          }
+        }
       }
     },
     "/api/browse": {
@@ -2620,6 +2640,1336 @@
                   "type": "string"
                 },
                 "example": "GET, HEAD, OPTIONS"
+              },
+              "Access-Control-Allow-Headers": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Content-Type, Authorization, API-Version"
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              }
+            }
+          }
+        },
+        "description": "Discover allowed methods and CORS preflight permissions. See https://cgs.games/developers for integration guidance."
+      },
+      "parameters": [
+        {
+          "name": "API-Version",
+          "in": "header",
+          "required": false,
+          "description": "Major API version. Omit for version 1; any other value returns 400 UNSUPPORTED_API_VERSION. See /developers#versioning.",
+          "schema": {
+            "type": "string",
+            "enum": ["1"],
+            "default": "1"
+          }
+        }
+      ]
+    },
+    "/api/3ds/pack": {
+      "get": {
+        "operationId": "convertGameFor3ds",
+        "summary": "Convert a game to a pack for the Nintendo 3DS app",
+        "description": "Downloads the cgs.json at the URL with its cards, sets, decks and translations, and returns a .cgspack file for CGS for Nintendo 3DS. The pack has the URLs of its images in its ISRC section, but not the images: get those from /api/3ds/images. The format is documented at https://github.com/finol-digital/cgs-3ds/blob/main/docs/PACK_FORMAT.md. Takes up to 4 minutes. Limited to 20 requests per minute per client IP per running instance.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "The autoUpdateUrl of the game, or its page on cgs.games. https:// may be left out.",
+            "example": "https://www.cardgamesimulator.com/games/Standard/cgs.json"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The pack.",
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "A .cgspack file."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The url is missing or not a public HTTPS address, or the API version is not supported.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CGS Games has no game at this page.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "Allowed HTTP methods.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The game cannot be converted. The message says which of its files is missing or malformed, or that the game is too large.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Too many conversions are running. Wait for the Retry-After interval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "head": {
+        "operationId": "convertGameFor3dsHeaders",
+        "summary": "Read headers for a converted game",
+        "description": "Same parameters and processing as GET, without a response body.",
+        "parameters": [
+          {
+            "name": "url",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 2048
+            },
+            "description": "The autoUpdateUrl of the game, or its page on cgs.games. https:// may be left out.",
+            "example": "https://www.cardgamesimulator.com/games/Standard/cgs.json"
+          }
+        ],
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The pack.",
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The url is missing or not a public HTTPS address, or the API version is not supported.",
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "CGS Games has no game at this page.",
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "headers": {
+              "Allow": {
+                "description": "Allowed HTTP methods.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The game cannot be converted. The message says which of its files is missing or malformed, or that the game is too large.",
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Too many conversions are running. Wait for the Retry-After interval.",
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";q=20;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-pack\";r=19;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "operationId": "options3dsPack",
+        "summary": "Discover allowed methods and CORS preflight permissions",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Origin of the requesting browser."
+          },
+          {
+            "name": "Access-Control-Request-Method",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "enum": ["GET", "HEAD"]
+            },
+            "description": "Method requested by a browser preflight."
+          },
+          {
+            "name": "Access-Control-Request-Headers",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Content-Type, Authorization",
+            "description": "Access-Control-Request-Headers request value."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Preflight accepted with no response body.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "GET, HEAD, OPTIONS"
+              },
+              "Access-Control-Allow-Origin": {
+                "schema": {
+                  "type": "string",
+                  "const": "*"
+                }
+              },
+              "Access-Control-Allow-Methods": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "GET, HEAD, OPTIONS"
+              },
+              "Access-Control-Allow-Headers": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Content-Type, Authorization, API-Version"
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              }
+            }
+          }
+        },
+        "description": "Discover allowed methods and CORS preflight permissions. See https://cgs.games/developers for integration guidance."
+      },
+      "parameters": [
+        {
+          "name": "API-Version",
+          "in": "header",
+          "required": false,
+          "description": "Major API version. Omit for version 1; any other value returns 400 UNSUPPORTED_API_VERSION. See /developers#versioning.",
+          "schema": {
+            "type": "string",
+            "enum": ["1"],
+            "default": "1"
+          }
+        }
+      ]
+    },
+    "/api/3ds/images": {
+      "post": {
+        "operationId": "convertImagesFor3ds",
+        "summary": "Convert card images to Nintendo 3DS textures",
+        "description": "Downloads up to 8 images and returns a thumbnail (at most 64x128, or 128x64 if it is wide) and a zoom texture (at most 256x512, or 512x256) of each in .t3x format, as used in .cgspack files. Limited to 300 requests per minute per client IP per running instance.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/plain": {
+              "schema": {
+                "type": "string",
+                "maxLength": 32768,
+                "description": "1 to 8 public HTTPS image URLs, one per line."
+              },
+              "example": "https://www.cardgamesimulator.com/games/Standard/cards/2_of_clubs.png\n"
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "For each image, in order, the length of its thumbnail and of its zoom texture as unsigned 32-bit little-endian integers; both are 0 if the image failed. Then the thumbnail and zoom texture of each image, each padded with zeros to a multiple of 4 bytes.",
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";q=300;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";r=299;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            },
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary",
+                  "description": "Lengths, then textures."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The list of images is missing or has too many lines, or the API version is not supported.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";q=300;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";r=299;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Allow": {
+                "description": "Allowed HTTP methods.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The list of images is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";q=300;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";r=299;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Structured error. See code, message, and hint for recovery.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";q=300;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";r=299;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Too many images are in memory. Wait for the Retry-After interval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "description": "Wait at least this many seconds before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "API-Version": {
+                "description": "Supported major API version.",
+                "schema": {
+                  "type": "string",
+                  "enum": ["1"]
+                }
+              },
+              "RateLimit-Policy": {
+                "description": "IETF draft-ietf-httpapi-ratelimit-headers-11 quota policy.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";q=300;w=60"
+              },
+              "RateLimit": {
+                "description": "IETF draft structured field: r is remaining requests; t is seconds until reset. Per IP per running instance.",
+                "schema": {
+                  "type": "string"
+                },
+                "example": "\"3ds-images\";r=299;t=60"
+              },
+              "X-RateLimit-Limit": {
+                "description": "Legacy request quota.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Remaining": {
+                "description": "Legacy remaining requests.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "X-RateLimit-Reset": {
+                "description": "Legacy absolute reset time (ISO 8601), unlike the relative t in RateLimit.",
+                "schema": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "operationId": "options3dsImages",
+        "summary": "Discover allowed methods and CORS preflight permissions",
+        "security": [],
+        "parameters": [
+          {
+            "name": "Origin",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "format": "uri"
+            },
+            "description": "Origin of the requesting browser."
+          },
+          {
+            "name": "Access-Control-Request-Method",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "enum": ["POST"]
+            },
+            "description": "Method requested by a browser preflight."
+          },
+          {
+            "name": "Access-Control-Request-Headers",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Content-Type, Authorization",
+            "description": "Access-Control-Request-Headers request value."
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Preflight accepted with no response body.",
+            "headers": {
+              "Allow": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "POST, OPTIONS"
+              },
+              "Access-Control-Allow-Origin": {
+                "schema": {
+                  "type": "string",
+                  "const": "*"
+                }
+              },
+              "Access-Control-Allow-Methods": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "POST, OPTIONS"
               },
               "Access-Control-Allow-Headers": {
                 "schema": {

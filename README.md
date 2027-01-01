@@ -112,6 +112,29 @@ CI runs `npm audit` without exclusions or severity filtering. Keep the full audi
 clean rather than suppressing advisories or using `npm audit fix --force` to
 downgrade the toolchain.
 
+## Packs for Nintendo 3DS
+
+[CGS for Nintendo 3DS](https://github.com/finol-digital/cgs-3ds) reads games from
+[`.cgspack` files](https://github.com/finol-digital/cgs-3ds/blob/main/docs/PACK_FORMAT.md).
+`lib/pack` converts a game to one on request, from the URL of any public
+`cgs.json`; nothing is stored. A game can have thousands of images, too many for
+one request, so this takes two steps:
+
+1. `GET /api/3ds/pack?url=...` returns the pack without images. Its `ISRC`
+   section has their URLs. A page of a game on this site also works as `url`.
+2. `POST /api/3ds/images` converts up to 8 of them per request. The app appends
+   the textures to the pack, and can continue after an interruption.
+
+The same files always give the same pack, which the app needs for that. A deck or
+language that fails to download is left out, so the pack can differ next time.
+The app then starts over. Messages
+of a `ConversionError` are shown on the console. If the format changes, older
+versions of the app must still be able to read new packs.
+
+```bash
+curl --fail -o game.cgspack "http://localhost:3000/api/3ds/pack?url=www.cardgamesimulator.com/games/Standard/cgs.json"
+```
+
 ## Proxy document origins
 
 Successful `/api/proxy/...` responses include `X-CGS-Final-URL`, the absolute
