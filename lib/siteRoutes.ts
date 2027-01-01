@@ -49,6 +49,8 @@ export function apiMethods(path: string): string[] | null {
   if (path === '/api/games') return ['GET', 'HEAD', 'POST', 'OPTIONS'];
   if (['/api/browse', '/api/gatcg_spoilers', '/api/health'].includes(path))
     return ['GET', 'HEAD', 'OPTIONS'];
+  if (path === '/api/3ds/pack') return ['GET', 'HEAD', 'OPTIONS'];
+  if (path === '/api/3ds/images') return ['POST', 'OPTIONS'];
   if (path === '/api/games/upload') return ['POST', 'OPTIONS'];
   if (path === '/api/games/mine') return ['GET', 'HEAD', 'OPTIONS'];
   if (/^\/api\/games\/[^/]+$/.test(path)) return ['PATCH', 'DELETE', 'OPTIONS'];

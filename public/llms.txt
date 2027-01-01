@@ -12,6 +12,7 @@ Request the homepage with `Accept: text/markdown` for Markdown or `Accept: text/
 - [Game catalog](https://cgs.games/api/games): GET returns up to 100 public games, newest first. No pagination or search parameters. Private games are omitted but remain open at their page URL.
 - [Legacy catalog](https://cgs.games/api/browse): GET alias for the game catalog.
 - [Grand Archive spoilers](https://cgs.games/api/gatcg_spoilers): Cached card data; respect rate limits and Retry-After. Cache maintenance parameters are for operators.
+- [Nintendo 3DS packs](https://cgs.games/developers#endpoints): GET /api/3ds/pack?url={autoUpdateUrl} converts any public game to a .cgspack without images, and POST /api/3ds/images converts its images. For the CGS for Nintendo 3DS app; respect rate limits and Retry-After.
 
 ## When to use CGS Games
 
