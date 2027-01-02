@@ -95,7 +95,8 @@ export function readPreview(file: Buffer): Preview {
   let width = 0;
   let height = 0;
   let restartInterval = 0;
-  let rgb = false;
+  let jfif = false;
+  let adobeTransform: number | undefined;
 
   let position = 2;
   while (position + 4 <= file.length) {
@@ -126,8 +127,10 @@ export function readPreview(file: Buffer): Preview {
       }
     } else if (marker === 0xdd) {
       restartInterval = segment.readUInt16BE(0);
+    } else if (marker === 0xe0 && segment.toString('latin1', 0, 5) === 'JFIF\0') {
+      jfif = true;
     } else if (marker === 0xee && segment.toString('latin1', 0, 5) === 'Adobe') {
-      rgb = segment[11] === 0;
+      adobeTransform = segment[11];
     } else if (marker === 0xc2) {
       height = segment.readUInt16BE(1);
       width = segment.readUInt16BE(3);
@@ -153,6 +156,9 @@ export function readPreview(file: Buffer): Preview {
       });
       const scan = { scanTables, shift: precision & 15, restartInterval, quantization };
       readScan(new BitReader(file, position), components, width, height, scan);
+      // As libjpeg decides it. Files that do not tell may name their components.
+      const named = components.map(({ id }) => String.fromCharCode(id)).join('') === 'RGB';
+      const rgb = !jfif && (adobeTransform === undefined ? named : adobeTransform === 0);
       return toPixels(components, width, height, rgb);
     } else if (marker >= 0xc0 && marker <= 0xcf) {
       throw unsupported();

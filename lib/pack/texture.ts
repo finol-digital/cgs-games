@@ -1,5 +1,6 @@
 // Encodes images as .t3x textures, which the 3DS loads with Tex3DS_TextureImport. Opaque images become
 // RGB565; images with transparency become RGBA8, which keeps rounded corners smooth.
+import { crc32, deflateSync } from 'node:zlib';
 import sharp from 'sharp';
 import type { Sharp } from 'sharp';
 import { readPreview } from '@/lib/pack/jpeg';
@@ -83,22 +84,34 @@ async function fit(image: Sharp, wide: boolean, box: { short: number; long: numb
   return { width: info.width, height: info.height, pixels: data };
 }
 
-function openPreview(file: Buffer): Sharp {
+const PNG_HEADER_END = 33;
+
+/** Raw pixels cannot have a color profile, so those with one become a PNG that does. */
+async function openPreview(file: Buffer, profile?: Buffer): Promise<Sharp> {
   const { width, height, channels, pixels } = readPreview(file);
-  return sharp(pixels, { raw: { width, height, channels } });
+  const image = sharp(pixels, { raw: { width, height, channels } });
+  if (!profile) return image;
+  const png = await image.png({ compressionLevel: 1 }).toBuffer();
+  const body = Buffer.concat([Buffer.from('iCCPprofile\0\0', 'latin1'), deflateSync(profile)]);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(body.length - 4); // without the type
+  const checksum = Buffer.alloc(4);
+  checksum.writeUInt32BE(crc32(body));
+  const header = png.subarray(0, PNG_HEADER_END);
+  return sharp(Buffer.concat([header, length, body, checksum, png.subarray(PNG_HEADER_END)]));
 }
 
 /** Converts an image file to both sizes that a pack has of each image. Throws if it is none. */
 export async function encodeImage(file: Buffer): Promise<EncodedImage> {
   const image = sharp(file, { limitInputPixels: MAX_PIXELS });
-  const { width, height, format, isProgressive } = await image.metadata();
+  const { width, height, format, isProgressive, icc } = await image.metadata();
   const whole = isProgressive || (format !== 'jpeg' && format !== 'png');
   const preview = whole && width * height > MAX_WHOLE_PIXELS;
   if (preview && format !== 'jpeg') throw new Error('The image is too large.');
   const wide = width > height;
   return turns.run(
     async () => {
-      const source = preview ? openPreview(file) : image;
+      const source = preview ? await openPreview(file, icc) : image;
       const zoom = await fit(source, wide, ZOOM);
       const thumbnail = await fit(source, wide, THUMBNAIL);
       return { thumbnail: encodeTexture(thumbnail), zoom: encodeTexture(zoom) };
