@@ -155,6 +155,49 @@ describe('large images', () => {
     expect(() => readPreview(file.subarray(0, 250))).toThrow();
   });
 
+  it('applies the color profile of large progressive JPEGs', async () => {
+    // Display P3 stores the green of sRGB as 117, 251, 76.
+    const image = sharp({ create: { ...size, channels: 3, background: '#00ff00' } });
+    const file = await image.withIccProfile('p3').jpeg({ progressive: true }).toBuffer();
+    const { thumbnail } = await encodeImage(file);
+    const pixel = decompress(thumbnail.subarray(17)).readUInt16LE(0);
+    expect(pixel >> 11).toBeLessThanOrEqual(1);
+    expect((pixel >> 5) & 63).toBeGreaterThanOrEqual(62);
+    expect(pixel & 31).toBeLessThanOrEqual(1);
+  }, 30_000);
+
+  it('reads previews of JPEGs that only name their components RGB', async () => {
+    const image = sharp({ create: { width: 64, height: 64, channels: 3, background: '#c86432' } });
+    const file = await image.jpeg({ progressive: true, chromaSubsampling: '4:4:4' }).toBuffer();
+    const parts = [file.subarray(0, 2)];
+    for (let i = 2; i < file.length;) {
+      const marker = file[i + 1];
+      const end = i + 2 + file.readUInt16BE(i + 2);
+      const ids = marker === 0xc2 ? [i + 10, 3] : marker === 0xda ? [i + 5, 2] : [0, 0];
+      const count = ids[0] ? file[ids[0] - 1] : 0;
+      for (let c = 0; c < count; c++) {
+        const at = ids[0] + c * ids[1];
+        file[at] = 'RGB'.charCodeAt(file[at] - 1);
+      }
+      let next = end;
+      if (marker === 0xda) while (file[next] !== 0xff || file[next + 1] === 0) next++;
+      if (marker !== 0xe0) parts.push(file.subarray(i, next)); // without JFIF
+      i = next;
+      if (file[i + 1] === 0xd9) {
+        parts.push(file.subarray(i));
+        break;
+      }
+    }
+    const renamed = Buffer.concat(parts);
+    const expected = await sharp(renamed).raw().toBuffer();
+    const { pixels } = readPreview(renamed);
+    for (let c = 0; c < 3; c++) expect(Math.abs(pixels[c] - expected[c])).toBeLessThanOrEqual(1);
+    const original = readPreview(
+      await image.jpeg({ progressive: true, chromaSubsampling: '4:4:4' }).toBuffer(),
+    );
+    expect(Math.abs(pixels[0] - original.pixels[0])).toBeGreaterThan(20);
+  });
+
   it('reads no previews of other JPEGs', async () => {
     const file = await large().resize(64).jpeg().toBuffer();
     expect(() => readPreview(file)).toThrow('no preview');
