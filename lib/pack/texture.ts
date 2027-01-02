@@ -2,6 +2,7 @@
 // RGB565; images with transparency become RGBA8, which keeps rounded corners smooth.
 import sharp from 'sharp';
 import type { Sharp } from 'sharp';
+import { readPreview } from '@/lib/pack/jpeg';
 
 /** Pixels are RGBA, 4 bytes each, with straight (not premultiplied) alpha. */
 export interface Bitmap {
@@ -17,8 +18,11 @@ export interface EncodedImage {
 
 const FORMAT_RGBA8 = 0;
 const FORMAT_RGB565 = 3;
-const MAX_PIXELS = 50_000_000;
-/** The same for files that have to be unpacked as a whole. The others are read line by line. */
+const MAX_PIXELS = 100_000_000;
+/**
+ * The same for files that have to be unpacked as a whole. The others are read line by line, and of larger
+ * progressive JPEGs only the preview is.
+ */
 const MAX_WHOLE_PIXELS = 20_000_000;
 /** Images with more than this are converted alone. */
 const LARGE_PIXELS = 4_000_000;
@@ -79,17 +83,24 @@ async function fit(image: Sharp, wide: boolean, box: { short: number; long: numb
   return { width: info.width, height: info.height, pixels: data };
 }
 
+function openPreview(file: Buffer): Sharp {
+  const { width, height, channels, pixels } = readPreview(file);
+  return sharp(pixels, { raw: { width, height, channels } });
+}
+
 /** Converts an image file to both sizes that a pack has of each image. Throws if it is none. */
 export async function encodeImage(file: Buffer): Promise<EncodedImage> {
   const image = sharp(file, { limitInputPixels: MAX_PIXELS });
   const { width, height, format, isProgressive } = await image.metadata();
   const whole = isProgressive || (format !== 'jpeg' && format !== 'png');
-  if (whole && width * height > MAX_WHOLE_PIXELS) throw new Error('The image is too large.');
+  const preview = whole && width * height > MAX_WHOLE_PIXELS;
+  if (preview && format !== 'jpeg') throw new Error('The image is too large.');
   const wide = width > height;
   return turns.run(
     async () => {
-      const zoom = await fit(image, wide, ZOOM);
-      const thumbnail = await fit(image, wide, THUMBNAIL);
+      const source = preview ? openPreview(file) : image;
+      const zoom = await fit(source, wide, ZOOM);
+      const thumbnail = await fit(source, wide, THUMBNAIL);
       return { thumbnail: encodeTexture(thumbnail), zoom: encodeTexture(zoom) };
     },
     width * height > LARGE_PIXELS,

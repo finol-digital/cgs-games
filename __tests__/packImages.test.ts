@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { POST } from '@/app/api/3ds/images/route';
 import { GET } from '@/app/api/3ds/pack/route';
 import { fetchPublicResource } from '@/lib/fetchGameSpecification';
+import { readPreview } from '@/lib/pack/jpeg';
 import { compress, encodeImage, encodeTexture } from '@/lib/pack/texture';
 
 jest.mock('@/lib/fetchGameSpecification', () => ({
@@ -110,14 +111,53 @@ describe('textures', () => {
 });
 
 describe('large images', () => {
-  const large = (progressive: boolean) =>
-    sharp({ create: { width: 7000, height: 4000, channels: 3, background: 'red' } })
-      .jpeg({ progressive })
-      .toBuffer();
+  const size = { width: 5120, height: 4000 };
+  const large = () => sharp({ create: { ...size, channels: 3, background: 'red' } });
 
   it('converts play mats, but not if they take too much memory', async () => {
-    await expect(encodeImage(await large(false))).resolves.toBeDefined();
-    await expect(encodeImage(await large(true))).rejects.toThrow('too large');
+    const plain = await encodeImage(await large().jpeg().toBuffer());
+    const progressive = await encodeImage(await large().jpeg({ progressive: true }).toBuffer());
+    expect(progressive.zoom.subarray(0, 17).equals(plain.zoom.subarray(0, 17))).toBe(true);
+    const interlaced = await large().png({ progressive: true }).toBuffer();
+    await expect(encodeImage(interlaced)).rejects.toThrow('too large');
+  }, 30_000);
+
+  it.each(['4:4:4', '4:2:0', 'gray'])('reads previews of %s JPEGs', async (kind) => {
+    // Smooth, so that the average of a block is close to what resizing gives.
+    const [width, height] = [333, 205];
+    const pixels = Buffer.alloc(width * height * 3);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        pixels.set(
+          [(x * 255) / width, (y * 255) / height, 255 - (x * 255) / width],
+          (y * width + x) * 3,
+        );
+    const image = sharp(pixels, { raw: { width, height, channels: 3 } });
+    if (kind === 'gray') image.toColourspace('b-w');
+    const chromaSubsampling = kind === 'gray' ? '4:4:4' : kind;
+    const file = await image.jpeg({ progressive: true, chromaSubsampling }).toBuffer();
+    const preview = readPreview(file);
+    expect([preview.width, preview.height, preview.channels]).toEqual([
+      42,
+      26,
+      kind === 'gray' ? 1 : 3,
+    ]);
+    const { data: decoded, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+    let worst = 0;
+    for (let y = 0; y < 25; y++)
+      for (let x = 0; x < 41; x++)
+        for (let c = 0; c < preview.channels; c++) {
+          const expected = decoded[((y * 8 + 4) * width + x * 8 + 4) * info.channels + c];
+          const actual = preview.pixels[(y * preview.width + x) * preview.channels + c];
+          worst = Math.max(worst, Math.abs(expected - actual));
+        }
+    expect(worst).toBeLessThan(14);
+    expect(() => readPreview(file.subarray(0, 250))).toThrow();
+  });
+
+  it('reads no previews of other JPEGs', async () => {
+    const file = await large().resize(64).jpeg().toBuffer();
+    expect(() => readPreview(file)).toThrow('no preview');
   });
 });
 
